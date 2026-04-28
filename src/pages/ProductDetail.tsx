@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, Heart, Loader2, MessageCircle, ShoppingBag, Star } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowLeft, Check, Heart, Loader2, MessageCircle, ShoppingBag, Star, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   ExpiredLinkError,
@@ -13,6 +13,7 @@ import {
   whatsappLink,
 } from "@/lib/catalog";
 import { ProductImage } from "@/components/ProductImage";
+import { ProductCard } from "@/components/ProductCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useWishlist } from "@/hooks/useWishlist";
@@ -46,7 +47,7 @@ const ProductDetail = () => {
           id: String(product.id),
           name: product.name,
           price: parsePrice(product.price),
-          image_url: product.image_url,
+          image_url: (product.images && product.images.length > 0) ? product.images[0] : product.image_url,
         },
         1,
       );
@@ -78,6 +79,29 @@ const ProductDetail = () => {
     ? getPricing(product)
     : { display: 0, original: null, discountPct: 0, hasDeal: false };
   const hasSale = pricing.hasDeal;
+
+  const similarProducts = useMemo(() => {
+    if (!data || !product || !product.category) return [];
+    return data
+      .filter((p) => p.category === product.category && String(p.id) !== String(id))
+      .slice(0, 4);
+  }, [data, product, id]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    setActiveImage(0);
+  }, [id]);
+
+  useEffect(() => {
+    if (!images || images.length <= 1) return;
+    
+    // Auto-scroll every 4 seconds
+    const interval = setInterval(() => {
+      setActiveImage((prev) => (prev + 1) % images.length);
+    }, 4000);
+
+    return () => clearInterval(interval);
+  }, [images]);
 
   const goBack = () => {
     if (window.history.length > 1) navigate(-1);
@@ -174,31 +198,52 @@ const ProductDetail = () => {
           <article className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-12">
             {/* Image area — centered, white bg with dot indicators */}
             <div className="flex flex-col items-center gap-4">
-              <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-secondary p-6 sm:p-10">
-                <ProductImage
-                  src={images[activeImage] ?? product.image_url}
-                  alt={product.name}
-                  eager
-                  className="h-full w-full"
-                  imgClassName="h-full w-full object-contain"
-                />
+              <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-secondary">
+                <div className="relative h-full w-full p-6 sm:p-10">
+                  <ProductImage
+                    key={images[activeImage] ?? "main-img"} /* Forces re-render for crisp fade-in effect on swap */
+                    src={images[activeImage] ?? product.image_url}
+                    alt={`${product.name} - Image ${activeImage + 1}`}
+                    eager
+                    className="h-full w-full bg-transparent"
+                    imgClassName="h-full w-full object-contain mix-blend-multiply"
+                  />
+                </div>
               </div>
               {images.length > 1 && (
-                <div className="flex items-center gap-1.5">
-                  {images.map((_, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      aria-label={`Go to image ${i + 1}`}
-                      onClick={() => setActiveImage(i)}
-                      className={cn(
-                        "h-1.5 rounded-full transition-all",
-                        i === activeImage
-                          ? "w-5 bg-foreground"
-                          : "w-1.5 bg-border",
-                      )}
-                    />
-                  ))}
+                <div className="flex w-full items-center justify-center gap-4 px-2">
+                  <button
+                    onClick={(e) => { e.preventDefault(); setActiveImage((prev) => (prev - 1 + images.length) % images.length); }}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label="Previous image"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {images.map((_, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        aria-label={`Go to image ${i + 1}`}
+                        onClick={() => setActiveImage(i)}
+                        className={cn(
+                          "h-1.5 rounded-full transition-all",
+                          i === activeImage
+                            ? "w-5 bg-foreground"
+                            : "w-1.5 bg-border",
+                        )}
+                      />
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={(e) => { e.preventDefault(); setActiveImage((prev) => (prev + 1) % images.length); }}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label="Next image"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
                 </div>
               )}
             </div>
@@ -290,6 +335,19 @@ const ProductDetail = () => {
               </div>
             </div>
           </article>
+        )}
+
+        {similarProducts && similarProducts.length > 0 && (
+          <section className="mt-16 sm:mt-24">
+            <h3 className="mb-6 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+              Similar Products
+            </h3>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-6">
+              {similarProducts.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
         )}
       </main>
 

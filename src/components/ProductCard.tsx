@@ -22,7 +22,11 @@ export const ProductCard = ({ product }: { product: Product }) => {
     >
       <div className="relative overflow-hidden rounded-2xl bg-secondary">
         <ProductImage
-          src={product.image_url}
+          src={
+            (product.images && product.images.length > 0)
+              ? product.images[0]
+              : product.image_url
+          }
           alt={product.name}
           className="aspect-[4/5] w-full"
           imgClassName="transition-transform duration-500 group-hover:scale-[1.04] group-active:scale-[1.02]"
@@ -63,7 +67,7 @@ export const ProductCard = ({ product }: { product: Product }) => {
                   id: String(product.id),
                   name: product.name,
                   price: parsePrice(product.price),
-                  image_url: product.image_url,
+                  image_url: (product.images && product.images.length > 0) ? product.images[0] : product.image_url,
                 },
                 1,
               );

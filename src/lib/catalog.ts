@@ -1,38 +1,13 @@
-export const API_BASE = "https://catalog-api.muvassirwork.workers.dev";
+import { createClient } from "@supabase/supabase-js";
 
-// Must match the Cloudflare worker exactly
-const TOKEN_SECRET = "cybzone";
+// Make sure to add these to your .env file:
+// VITE_SUPABASE_URL=your_project_url
+// VITE_SUPABASE_ANON_KEY=your_anon_key
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "";
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 
-function getISOWeekNumber(date: Date): number {
-  const d = new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
-  );
-  const dayNum = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  return Math.ceil(
-    ((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
-  );
-}
+export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-async function sha256Hex(text: string): Promise<string> {
-  const data = new TextEncoder().encode(text);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-async function getCatalogUrl(): Promise<string> {
-  const now = new Date();
-  // Worker uses date.getFullYear() (local) — mirror that to stay in sync.
-  const year = now.getFullYear();
-  const week = getISOWeekNumber(now);
-  const token = await sha256Hex(`${TOKEN_SECRET}${year}${week}`);
-  return `${API_BASE}/?t=${token}`;
-}
-
-// WhatsApp number in international format, no + or spaces
 export const WHATSAPP_NUMBER = "917558998847";
 
 export const BRAND_NAME = "Catalog";
@@ -91,40 +66,25 @@ export class ExpiredLinkError extends Error {
 }
 
 export async function fetchProducts(): Promise<Product[]> {
-  let res: Response;
   try {
-    const url = await getCatalogUrl();
-    res = await fetch(url);
-  } catch {
+    if (!supabaseUrl || !supabaseAnonKey) {
+      console.warn("Supabase credentials missing natively. Need to setup them in .env.");
+      return [];
+    }
+    const { data, error } = await supabase
+      .from("products")
+      .select("*");
+
+    if (error) {
+      console.error(error);
+      throw new Error(`Failed to load catalog: ${error.message}`);
+    }
+    return (data || []) as Product[];
+  } catch (err) {
+    if (err instanceof ExpiredLinkError) throw err;
+    console.error(err);
     throw new Error("Network error");
   }
-
-  // Treat auth-style failures as an expired/invalid token link
-  if (res.status === 401 || res.status === 403 || res.status === 404) {
-    throw new ExpiredLinkError();
-  }
-  if (!res.ok) throw new Error(`Failed to load catalog (${res.status})`);
-
-  let data: unknown;
-  try {
-    data = await res.json();
-  } catch {
-    throw new Error("Invalid response from server");
-  }
-
-  // Some APIs return 200 with an error body for expired tokens
-  if (data && typeof data === "object" && !Array.isArray(data)) {
-    const obj = data as Record<string, unknown>;
-    const msg = String(obj.error ?? obj.message ?? "").toLowerCase();
-    if (msg.includes("expire") || msg.includes("invalid token") || msg.includes("unauthorized")) {
-      throw new ExpiredLinkError();
-    }
-  }
-
-  const list: Product[] = Array.isArray(data)
-    ? (data as Product[])
-    : ((data as { products?: Product[] })?.products ?? []);
-  return list;
 }
 
 export function parsePrice(price: number | string | undefined | null): number {
